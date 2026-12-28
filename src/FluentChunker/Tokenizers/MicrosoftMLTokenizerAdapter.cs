@@ -31,7 +31,7 @@ namespace FluentChunker.Tokenizers
         /// The tokenizer to adapt.
         /// Its <c>Decode</c> must reproduce the encoded text exactly, character for character, because FluentChunker decodes token runs both to find legal cut points and to measure how far a chunk extends in the source.
         /// A tokenizer that normalises text, as BERT does by lowercasing and as SentencePiece and Llama models commonly do by collapsing whitespace, still counts tokens correctly but makes chunk boundaries drift from the source.
-        /// Verify the round trip against your own corpus before indexing with it; the README gives the check and explains what the chunking-time guard does and does not catch.
+        /// Verify the round trip against your own corpus before indexing with it; the <see href="https://github.com/carlos-lopez-tech/FluentChunker/blob/main/docs/tokenizers.md#the-round-trip-requirement">tokenizer guide</see> gives the check and explains what the chunking-time guard does and does not catch.
         /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="tokenizer"/> is null.</exception>
         public MicrosoftMLTokenizerAdapter(Tokenizer tokenizer)

@@ -9,7 +9,7 @@ CLAUDE.md
 .mcp.json
 .serena/
 .claude/
-docs/
+docs-internal/
 .worktrees/
 bash.exe.stackdump
 *.rsuser
