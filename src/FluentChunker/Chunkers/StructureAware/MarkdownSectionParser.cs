@@ -118,7 +118,10 @@ namespace FluentChunker.Chunkers.StructureAware
             if (start >= end)
                 return;
 
-            blocks.Add(new SectionBlock(new SentenceSpan(start, end - start), isAtomic, PartsOf(text, block, start, end)));
+            var span = new SentenceSpan(start, end - start);
+            var parts = PartsOf(text, block, start, end);
+
+            blocks.Add(new SectionBlock(span, isAtomic, parts));
         }
 
         // A table row is exactly one source line, and cutting at lines avoids Markdig's row spans, which leave out the outer pipes.
