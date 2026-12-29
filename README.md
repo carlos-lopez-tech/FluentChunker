@@ -59,16 +59,28 @@ var pipeline = ChunkingPipeline.CreateBuilder()
     })
     .Build();
 
-await foreach (var chunk in pipeline.ChunkAsync(largeDocument, cancellationToken))
+var chunks = pipeline.ChunkAsync(largeDocument, cancellationToken);
+
+await foreach (var chunk in chunks)
 {
+    var source = chunk.Metadata["Source"].GetString();
+    var model = chunk.Metadata["Model"].GetString();
+
     Console.WriteLine($"Chunk {chunk.Index}: {chunk.Text.Length} chars, {chunk.TokenCount} tokens");
-    Console.WriteLine($"  Source: {chunk.Metadata["Source"].GetString()}");
-    Console.WriteLine($"  Model: {chunk.Metadata["Model"].GetString()}");
+    Console.WriteLine($"  Source: {source}");
+    Console.WriteLine($"  Model: {model}");
 }
 ```
 
-Need the chunks as a list?  
-`var chunks = await pipeline.ChunkAsync(document, cancellationToken).ToListAsync(cancellationToken);` - `ToListAsync` is in the box on .NET 10 and later; on .NET 8 add the official [`System.Linq.AsyncEnumerable`](https://www.nuget.org/packages/System.Linq.AsyncEnumerable/) package.  
+Need the chunks as a list?
+
+```csharp
+var chunks = await pipeline
+    .ChunkAsync(document, cancellationToken)
+    .ToListAsync(cancellationToken);
+```
+
+`ToListAsync` is in the box on .NET 10 and later; on .NET 8 add the official [`System.Linq.AsyncEnumerable`](https://www.nuget.org/packages/System.Linq.AsyncEnumerable/) package.  
 (The community `System.Linq.Async` package is deprecated, do not use it.)
 
 ## Choosing a Strategy
