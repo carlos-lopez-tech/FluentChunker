@@ -12,11 +12,15 @@ How to trace a chunk back to its source, and how to attach your own data to it.
 Every chunk reports the span of the original document it was taken from, so a retrieval result can be cited, highlighted in place, or re-ranked against its surrounding text without searching the document for the chunk text.
 
 ```csharp
-await foreach (var chunk in pipeline.ChunkAsync(document, cancellationToken))
+var chunks = pipeline.ChunkAsync(document, cancellationToken);
+
+await foreach (var chunk in chunks)
 {
     // The offsets point back into the document the chunk came from.
     var original = chunk.SliceOf(document);
-    Console.WriteLine($"[{chunk.SourceStart}..{chunk.SourceStart + chunk.SourceLength}] {chunk.Text}");
+    var end = chunk.SourceStart + chunk.SourceLength;
+
+    Console.WriteLine($"[{chunk.SourceStart}..{end}] {chunk.Text}");
 }
 ```
 
@@ -41,11 +45,16 @@ var pipeline = ChunkingPipeline.CreateBuilder()
     })
     .Build();
 
-await foreach (var chunk in pipeline.ChunkAsync(largeDocument, cancellationToken))
+var chunks = pipeline.ChunkAsync(largeDocument, cancellationToken);
+
+await foreach (var chunk in chunks)
 {
+    var source = chunk.Metadata["Source"].GetString();
+    var preview = chunk.Text[..Math.Min(80, chunk.Text.Length)];
+
     Console.WriteLine($"Chunk {chunk.Index}: {chunk.TokenCount} tokens");
-    Console.WriteLine($"  Source: {chunk.Metadata["Source"].GetString()}");
-    Console.WriteLine($"  Text: {chunk.Text[..Math.Min(80, chunk.Text.Length)]}...");
+    Console.WriteLine($"  Source: {source}");
+    Console.WriteLine($"  Text: {preview}...");
 }
 ```
 
@@ -63,17 +72,22 @@ var pipeline = ChunkingPipeline.CreateBuilder()
         .WithFixedSizeChunking()
         .WithMaxTokenSize(512)
         .WithOverlap(50))
-    .AddMetadata(meta => meta.Set("SourceType", "wiki"))        // run-constant
-    .Build();                                                   // built once
+    // Run-constant: the same for every document.
+    .AddMetadata(meta => meta.Set("SourceType", "wiki"))
+    .Build();
 
 foreach (var doc in documents)
 {
-    var chunks = pipeline.ChunkAsync(doc.Markdown, meta =>      // per document
-    {
-        meta.Set("Url", doc.Url);
-        meta.Set("Title", doc.Title);
-        meta.Set("CreatedAt", DateTime.UtcNow);
-    }, cancellationToken);
+    var chunks = pipeline.ChunkAsync(
+        doc.Markdown,
+        meta =>
+        {
+            // Per document: the pipeline is reused, these values are not.
+            meta.Set("Url", doc.Url);
+            meta.Set("Title", doc.Title);
+            meta.Set("CreatedAt", DateTime.UtcNow);
+        },
+        cancellationToken);
 
     await foreach (var chunk in chunks)
     {

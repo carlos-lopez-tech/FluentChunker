@@ -97,7 +97,12 @@ Console.WriteLine($"[{chunk.SourceStart}..{chunk.SourceStart + chunk.SourceLengt
 **Attach metadata per document, reusing one pipeline:**
 
 ```csharp
-await foreach (var chunk in pipeline.ChunkAsync(doc.Markdown, meta => meta.Set("Url", doc.Url), cancellationToken))
+var chunks = pipeline.ChunkAsync(
+    doc.Markdown, 
+    meta => meta.Set("Url", doc.Url), 
+    cancellationToken);
+
+await foreach (var chunk in chunks)
 {
     // chunk.Metadata["Url"] is set, alongside any pipeline-level metadata
 }
@@ -108,7 +113,9 @@ await foreach (var chunk in pipeline.ChunkAsync(doc.Markdown, meta => meta.Set("
 ```csharp
 using var reader = File.OpenText("very-large-corpus.txt");
 
-await foreach (var chunk in pipeline.ChunkAsync(reader, cancellationToken))
+var chunks = pipeline.ChunkAsync(reader, cancellationToken);
+
+await foreach (var chunk in chunks)
 {
     Console.WriteLine($"{chunk.SourceStart}: {chunk.TokenCount} tokens");
 }

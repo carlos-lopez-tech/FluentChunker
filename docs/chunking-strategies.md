@@ -20,7 +20,9 @@ var pipeline = ChunkingPipeline.CreateBuilder()
         .WithMaxTokenSize(1024))
     .Build();
 
-var chunks = await pipeline.ChunkAsync(text, cancellationToken).ToListAsync(cancellationToken);
+var chunks = await pipeline
+    .ChunkAsync(text, cancellationToken)
+    .ToListAsync(cancellationToken);
 ```
 
 ### With overlap
@@ -36,7 +38,9 @@ var pipeline = ChunkingPipeline.CreateBuilder()
         .WithOverlap(128))
     .Build();
 
-var chunks = await pipeline.ChunkAsync(text, cancellationToken).ToListAsync(cancellationToken);
+var chunks = await pipeline
+    .ChunkAsync(text, cancellationToken)
+    .ToListAsync(cancellationToken);
 ```
 
 ## Sentence-Aware Chunking
@@ -53,7 +57,9 @@ var pipeline = ChunkingPipeline.CreateBuilder()
         .AddAbbreviations("Vgl.", "sog."))   // optional, additive to the built-in list
     .Build();
 
-var chunks = await pipeline.ChunkAsync(document, cancellationToken).ToListAsync(cancellationToken);
+var chunks = await pipeline
+    .ChunkAsync(document, cancellationToken)
+    .ToListAsync(cancellationToken);
 ```
 
 Chunks contain whole sentences and are verbatim slices of the source text: whitespace and paragraph breaks between packed sentences are preserved exactly, not re-joined or trimmed.  
@@ -90,7 +96,9 @@ var pipeline = ChunkingPipeline.CreateBuilder()
         .AddAbbreviations("Vgl.", "sog."))   // optional, feeds the sentence tier
     .Build();
 
-var chunks = await pipeline.ChunkAsync(document, cancellationToken).ToListAsync(cancellationToken);
+var chunks = await pipeline
+    .ChunkAsync(document, cancellationToken)
+    .ToListAsync(cancellationToken);
 ```
 
 The document is split along a fixed hierarchy of structural separators: **paragraphs** (blank-line separated), then **lines**, then **sentences** (using the same abbreviation-aware detection as sentence-aware chunking), then **balanced token windows** as a last resort.  
@@ -116,9 +124,14 @@ var pipeline = ChunkingPipeline.CreateBuilder()
         .AddAbbreviations("Vgl.", "sog."))   // optional, feeds the sentence descent
     .Build();
 
-await foreach (var chunk in pipeline.ChunkAsync(markdownDocument, cancellationToken))
+var chunks = pipeline.ChunkAsync(markdownDocument, cancellationToken);
+
+await foreach (var chunk in chunks)
 {
-    Console.WriteLine($"[{chunk.Metadata["headingPath"].GetString()}] {chunk.Text[..Math.Min(60, chunk.Text.Length)]}");
+    var headingPath = chunk.Metadata["headingPath"].GetString();
+    var preview = chunk.Text[..Math.Min(60, chunk.Text.Length)];
+
+    Console.WriteLine($"[{headingPath}] {preview}");
 }
 ```
 

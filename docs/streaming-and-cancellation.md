@@ -19,7 +19,9 @@ var pipeline = ChunkingPipeline.CreateBuilder()
     .Build();
 
 // Embedding each chunk as it is cut, rather than waiting for the whole document to be split.
-await foreach (var chunk in pipeline.ChunkAsync(document, cancellationToken))
+var chunks = pipeline.ChunkAsync(document, cancellationToken);
+
+await foreach (var chunk in chunks)
 {
     await index.UpsertAsync(chunk, cancellationToken);
 }
@@ -28,7 +30,12 @@ await foreach (var chunk in pipeline.ChunkAsync(document, cancellationToken))
 With document-level metadata the token comes last, after the metadata callback:
 
 ```csharp
-await foreach (var chunk in pipeline.ChunkAsync(doc.Markdown, meta => meta.Set("Url", doc.Url), cancellationToken))
+var chunks = pipeline.ChunkAsync(
+    doc.Markdown,
+    meta => meta.Set("Url", doc.Url),
+    cancellationToken);
+
+await foreach (var chunk in chunks)
 {
     // ...
 }
@@ -37,7 +44,9 @@ await foreach (var chunk in pipeline.ChunkAsync(doc.Markdown, meta => meta.Set("
 Batching takes it in both places, once for the chunking and once for the buffering:
 
 ```csharp
-var chunks = await pipeline.ChunkAsync(document, cancellationToken).ToListAsync(cancellationToken);
+var chunks = await pipeline
+    .ChunkAsync(document, cancellationToken)
+    .ToListAsync(cancellationToken);
 ```
 
 When the stream is handed to a layer that owns its own token, `WithCancellation` works too, and composes with any token already given to `ChunkAsync`:
@@ -96,9 +105,13 @@ It is not a slower path, and for fixed-size chunking it is the cheaper one: see 
 ```csharp
 using var reader = File.OpenText("very-large-corpus.txt");
 
-await foreach (var chunk in pipeline.ChunkAsync(reader))
+var chunks = pipeline.ChunkAsync(reader);
+
+await foreach (var chunk in chunks)
 {
-    Console.WriteLine($"[{chunk.SourceStart}..{chunk.SourceStart + chunk.SourceLength}] {chunk.TokenCount} tokens");
+    var end = chunk.SourceStart + chunk.SourceLength;
+
+    Console.WriteLine($"[{chunk.SourceStart}..{end}] {chunk.TokenCount} tokens");
 }
 ```
 

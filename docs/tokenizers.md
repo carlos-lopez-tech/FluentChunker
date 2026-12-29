@@ -14,7 +14,9 @@ How to count tokens the way your model does, which is what makes a chunk budget 
 FluentChunker includes built-in support for [Microsoft.ML.Tokenizers](https://www.nuget.org/packages/Microsoft.ML.Tokenizers), enabling accurate token counting for OpenAI models:
 
 ```csharp
-var tokenizer = new MicrosoftMLTokenizerAdapter("cl100k_base"); // ships with FluentChunker
+// cl100k_base ships with FluentChunker.
+var tokenizer = new MicrosoftMLTokenizerAdapter("cl100k_base");
+
 var pipeline = ChunkingPipeline.CreateBuilder()
     .UseTokenizer(tokenizer)
     .UseSplitter(s => s
@@ -86,10 +88,12 @@ BERT and WordPiece for BGE and E5, SentencePiece for Nomic and Qwen, and the Lla
 using Microsoft.ML.Tokenizers;
 
 // BERT-based embedding models such as BGE and E5
-var bert = BertTokenizer.Create("vocab.txt", new BertOptions { LowerCaseBeforeTokenization = false });
+var options = new BertOptions { LowerCaseBeforeTokenization = false };
+var bert = BertTokenizer.Create("vocab.txt", options);
+var tokenizer = new MicrosoftMLTokenizerAdapter(bert);
 
 var pipeline = ChunkingPipeline.CreateBuilder()
-    .UseTokenizer(new MicrosoftMLTokenizerAdapter(bert))
+    .UseTokenizer(tokenizer)
     .UseSplitter(s => s
         .WithSentenceAwareChunking()
         .WithMaxTokenSize(512))
@@ -99,7 +103,8 @@ var pipeline = ChunkingPipeline.CreateBuilder()
 ```csharp
 // SentencePiece models such as Nomic and Qwen, and the Llama family
 using var model = File.OpenRead("tokenizer.model");
-var tokenizer = new MicrosoftMLTokenizerAdapter(SentencePieceTokenizer.Create(model));
+var sentencePiece = SentencePieceTokenizer.Create(model);
+var tokenizer = new MicrosoftMLTokenizerAdapter(sentencePiece);
 ```
 
 ## The Round-Trip Requirement
@@ -167,6 +172,7 @@ public class CustomTokenizer : ITokenizer
 }
 
 var tokenizer = new CustomTokenizer();
+
 var pipeline = ChunkingPipeline.CreateBuilder()
     .UseTokenizer(tokenizer)
     .UseSplitter(s => s
