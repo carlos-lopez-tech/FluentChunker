@@ -125,7 +125,19 @@ await foreach (var chunk in pipeline.ChunkAsync(markdownDocument, cancellationTo
 Designed for Markdown content: every heading (ATX `#`..`######` or Setext underline) starts a new section, and **sections are hard boundaries**: a chunk never spans two sections, even small neighboring ones.  
 Every chunk carries its heading breadcrumb in `Metadata["headingPath"]` (heading texts joined with `" > "`, empty for content before the first heading), a reserved key for this strategy.  
 Code fences, tables, lists and quotes are atomic: never split while they fit the budget, so a fence containing blank lines stays whole where recursive chunking's paragraph tier would cut it.  
-An oversized paragraph descends to whole sentences; oversized atomic blocks and single sentences fall back to balanced token windows (sliced from the source, like the other strategies' fallbacks).
+
+A block that exceeds the budget on its own is cut along its own structure:
+
+| Oversized block | Cut between |
+|---|---|
+| Paragraph | sentences |
+| Table | rows |
+| List | items; an item that is itself too large is cut between its nested items and blocks |
+| Code block | lines, keeping their indentation |
+
+Whatever is still too large (a single sentence, row, code line or item text, a heading or a quote) falls back to balanced token windows, sliced from the source like the other strategies' fallbacks.
+
+The header row of an oversized table appears only in the first chunk of that table. Repeating it would break the guarantee that `Text` is a verbatim slice of the document (see `SliceOf`).
 
 **No overlap by design:** structure is the sole boundary authority, so this strategy's builder path does not offer `WithOverlap` (misuse is a compile error) and `OverlapCount` is always `0`.  
 Use recursive or sentence-aware chunking when overlap continuity matters.

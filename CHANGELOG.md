@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-29
+
+### Changed
+
+- **Structure-aware chunking cuts oversized tables between rows, lists between items and code blocks
+  between lines.** A block larger than the max token size used to be cut into evenly sized token
+  windows, so a chunk could start in the middle of a table cell or an identifier. Token windows now
+  apply only to a single row, line or item text that is too large on its own.
+
+  **Re-index Markdown documents that contain a table, list or code block larger than your max token
+  size.** Their chunk boundaries move. Documents whose blocks all fit, and the other three strategies,
+  are unaffected.
+
 ### Fixed
 
 - **Structure-aware chunking no longer crashes on Markdown link definitions, or loses them.** A
@@ -350,7 +363,8 @@ First public release.
 - Size chunks with the encoding of the model that consumes them. The same text can differ by roughly
   10% between encodings, so the wrong one silently misreports the budget.
 
-[Unreleased]: https://github.com/carlos-lopez-tech/FluentChunker/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/carlos-lopez-tech/FluentChunker/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/carlos-lopez-tech/FluentChunker/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/carlos-lopez-tech/FluentChunker/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/carlos-lopez-tech/FluentChunker/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/carlos-lopez-tech/FluentChunker/compare/v1.2.0...v1.3.0

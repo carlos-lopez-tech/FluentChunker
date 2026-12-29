@@ -340,10 +340,153 @@ namespace FluentChunker.Tests
             }
         }
 
-        [Test]
-        public async Task Chunk_OversizedCodeFence_FallsBackToTokenWindowsWithHeadingPath()
+        // Row lengths differ on purpose, so evenly sized windows cannot land between two rows by accident.
+        [TestCase("\n")]
+        [TestCase("\r\n")]
+        public async Task Chunk_OversizedTable_CutsBetweenRows(string newLine)
         {
-            // Arrange - an atomic block over budget cannot descend into sentences; it must go straight to balanced token windows, still stamped with its heading path
+            // Arrange - one token per character, so 60 tokens fit the header, the delimiter row and one data row, or two data rows
+            string[] rows =
+            [
+                "| Strategy | Recall |",
+                "| --- | --- |",
+                "| fixed-size | 0.71 |",
+                "| recursive | 0.83 |",
+                "| sentence-aware chunking | 0.79 |",
+                "| structure-aware | 0.88 |"
+            ];
+            var chunker = new StructureAwareChunker(new CharTokenizer(), maxTokens: 60);
+
+            // Act
+            var result = await chunker.ChunkAsync(string.Join(newLine, rows)).ToListAsync();
+
+            // Assert
+            Assert.That(result.Select(c => c.Text), Is.EqualTo(new[]
+            {
+                string.Join(newLine, rows[..3]), string.Join(newLine, rows[3..5]), rows[5]
+            }));
+        }
+
+        [Test]
+        public async Task Chunk_OversizedList_CutsBetweenItems()
+        {
+            // Arrange - the second item continues on its own line, which must not separate it from its marker
+            string[] items =
+            [
+                "- Index the corpus.",
+                "- Execute the query set\n  against both systems.",
+                "- Archive the retrieval logs."
+            ];
+            var chunker = new StructureAwareChunker(new CharTokenizer(), maxTokens: 50);
+
+            // Act
+            var result = await chunker.ChunkAsync(string.Join("\n", items)).ToListAsync();
+
+            // Assert
+            Assert.That(result.Select(c => c.Text), Is.EqualTo(items));
+        }
+
+        [Test]
+        public async Task Chunk_OversizedCodeFence_CutsBetweenLinesAndKeepsIndentation()
+        {
+            // Arrange
+            string[] lines =
+            [
+                "```python",
+                "def recall(hits, relevant):",
+                "    found = hits & relevant",
+                "",
+                "    return len(found) / len(relevant)",
+                "```"
+            ];
+            var chunker = new StructureAwareChunker(new CharTokenizer(), maxTokens: 45);
+
+            // Act
+            var result = await chunker.ChunkAsync(string.Join("\n", lines)).ToListAsync();
+
+            // Assert
+            Assert.That(result.Select(c => c.Text), Is.EqualTo(new[]
+            {
+                string.Join("\n", lines[..2]), lines[2], string.Join("\n", lines[4..])
+            }));
+        }
+
+        [Test]
+        public async Task Chunk_OversizedListItem_CutsBetweenItsNestedItemsAndLines()
+        {
+            // Arrange - the first item alone is over budget, and so are the nested list and the code block inside it
+            var text =
+                "- Prepare the run.\n" +
+                "  - Load the archive letters.\n" +
+                "  - Split them into chunks.\n" +
+                "\n" +
+                "  ```text\n" +
+                "  maxTokens: 128 per chunk\n" +
+                "  overlap: 16 between chunks\n" +
+                "  ```\n" +
+                "- Execute the queries.";
+            var chunker = new StructureAwareChunker(new CharTokenizer(), maxTokens: 40);
+
+            // Act
+            var result = await chunker.ChunkAsync(text).ToListAsync();
+
+            // Assert
+            Assert.That(result.Select(c => c.Text), Is.EqualTo(new[]
+            {
+                "- Prepare the run.",
+                "  - Load the archive letters.",
+                "  - Split them into chunks.",
+                "  ```text\n  maxTokens: 128 per chunk",
+                "  overlap: 16 between chunks\n  ```",
+                "- Execute the queries."
+            }));
+        }
+
+        // Markdig reports no content for an item that holds nothing but a link definition, so cutting along its content alone would drop the definition.
+        [Test]
+        public async Task Chunk_OversizedListItemsWithLinkDefinitions_KeepsTheDefinitions()
+        {
+            // Arrange
+            string[] items =
+            [
+                "- [archive]: https://example.com/archive",
+                "- Read the notes.\n\n  [notes]: https://example.com/notes"
+            ];
+            var chunker = new StructureAwareChunker(new CharTokenizer(), maxTokens: 30);
+
+            // Act
+            var result = await chunker.ChunkAsync(string.Join("\n", items)).ToListAsync();
+
+            // Assert
+            Assert.That(string.Concat(result.Select(c => c.Text)), Is.EqualTo(string.Concat(items)));
+        }
+
+        [Test]
+        public async Task Chunk_TableRowOverBudget_FallsBackToTokenWindowsForThatRowOnly()
+        {
+            // Arrange
+            const string longRow = "| structure-aware | keeps every section of a document apart |";
+            string[] rows = ["| Strategy | Note |", "| --- | --- |", longRow, "| recursive | fast |"];
+            var chunker = new StructureAwareChunker(new CharTokenizer(), maxTokens: 40);
+
+            // Act
+            var result = await chunker.ChunkAsync(string.Join("\n", rows)).ToListAsync();
+
+            // Assert
+            Assert.That(result, Has.Count.EqualTo(4));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result[0].Text, Is.EqualTo("| Strategy | Note |\n| --- | --- |"));
+                Assert.That(result[1].Text + result[2].Text, Is.EqualTo(longRow));
+                Assert.That(result[3].Text, Is.EqualTo("| recursive | fast |"));
+                Assert.That(result.Select(c => c.TokenCount), Has.All.LessThanOrEqualTo(40));
+            }
+        }
+
+        [Test]
+        public async Task Chunk_OversizedCodeFence_StaysWithinBudgetAndKeepsHeadingPath()
+        {
+            // Arrange
             var fenceLines = string.Join("\n",
                 Enumerable.Range(1, 30).Select(i => $"retrieval-metric-{i}: score"));
             var text = "## Benchmark Configuration\n\n```text\n" + fenceLines + "\n```";
@@ -360,6 +503,7 @@ namespace FluentChunker.Tests
                 {
                     Assert.That(chunk.TokenCount, Is.LessThanOrEqualTo(20));
                     Assert.That(chunk.OverlapCount, Is.Zero);
+                    Assert.That(chunk.SliceOf(text), Is.EqualTo(chunk.Text));
                     Assert.That(chunk.Metadata["headingPath"].GetString(),
                         Is.EqualTo("Benchmark Configuration"));
                 }

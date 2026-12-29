@@ -8,5 +8,7 @@ namespace FluentChunker.Chunkers.StructureAware
         public required IReadOnlyList<SectionBlock> Blocks { get; init; }
     }
 
-    internal readonly record struct SectionBlock(SentenceSpan Span, bool IsAtomic);
+    // Parts are the pieces an atomic block may be cut into once it exceeds the budget, null when it has no structure to cut along.
+    // Together they cover everything in the block except whitespace.
+    internal readonly record struct SectionBlock(SentenceSpan Span, bool IsAtomic, IReadOnlyList<SectionBlock>? Parts = null);
 }

@@ -1,6 +1,7 @@
 using System.Text;
 using FluentChunker.Chunkers.SentenceAware;
 using Markdig;
+using Markdig.Extensions.Tables;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -117,8 +118,68 @@ namespace FluentChunker.Chunkers.StructureAware
             if (start >= end)
                 return;
 
-            blocks.Add(new SectionBlock(new SentenceSpan(start, end - start), isAtomic));
+            blocks.Add(new SectionBlock(new SentenceSpan(start, end - start), isAtomic, PartsOf(text, block, start, end)));
         }
+
+        // A table row is exactly one source line, and cutting at lines avoids Markdig's row spans, which leave out the outer pipes.
+        private static List<SectionBlock>? PartsOf(string text, Block block, int start, int end) => block switch
+        {
+            Table or CodeBlock => SplitLines(text, start, end),
+            ListBlock or ListItemBlock => SplitChildren(text, (ContainerBlock)block, start, end),
+            _ => null
+        };
+
+        private static List<SectionBlock> SplitLines(string text, int start, int end)
+        {
+            var parts = new List<SectionBlock>();
+
+            while (start < end)
+            {
+                var length = text.AsSpan(start, end - start).IndexOfAny('\r', '\n');
+                var lineEnd = length < 0 ? end : start + length;
+
+                AddPart(parts, text, start, lineEnd, block: null);
+                start = lineEnd + 1;
+            }
+
+            return parts;
+        }
+
+        // Each part runs up to the line where the next child starts instead of ending with its own child, because a list marker and a nested link definition belong to no child.
+        private static List<SectionBlock>? SplitChildren(string text, ContainerBlock container, int start, int end)
+        {
+            // An item holding only a link definition has no children, yet it does have text.
+            if (container.Count == 0)
+                return null;
+
+            var parts = new List<SectionBlock>(container.Count);
+
+            for (var i = 0; i < container.Count; i++)
+            {
+                var next = i + 1 < container.Count ? LineStart(text, container[i + 1].Span.Start) : end;
+
+                AddPart(parts, text, start, next, container[i]);
+                start = next;
+            }
+
+            return parts;
+        }
+
+        // Only trailing whitespace is trimmed, because leading whitespace is the indentation that carries the meaning of code and of nested items.
+        private static void AddPart(List<SectionBlock> parts, string text, int start, int end, Block? block)
+        {
+            while (end > start && char.IsWhiteSpace(text[end - 1]))
+                end--;
+
+            if (start >= end)
+                return;
+
+            parts.Add(new SectionBlock(new SentenceSpan(start, end - start), IsAtomic: true,
+                block is null ? null : PartsOf(text, block, start, end)));
+        }
+
+        private static int LineStart(string text, int position) =>
+            text.AsSpan(0, position).LastIndexOfAny('\r', '\n') + 1;
 
         // Builds the breadcrumb text from the heading's inline tree: literal text and inline code survive,
         // formatting markers (emphasis, links, backticks) are dropped.

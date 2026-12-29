@@ -66,7 +66,8 @@ namespace FluentChunker
             /// Splits Markdown at its headings.
             /// Sections are hard boundaries: a chunk never spans two,
             /// and each one carries its heading path (e.g. <c>"Guide > Setup"</c>) in <c>Chunk.Metadata["headingPath"]</c>, a key reserved for this strategy.
-            /// Code fences, tables, lists and quotes stay atomic while they fit the budget; an oversized paragraph descends to sentences.
+            /// Code fences, tables, lists and quotes stay atomic while they fit the budget.
+            /// An oversized table is cut between rows, a list between items, a code block between lines and a paragraph between sentences.
             /// Text without Markdown structure degrades to paragraph packing with an empty heading path.
             /// Applies no overlap by design.
             /// </summary>

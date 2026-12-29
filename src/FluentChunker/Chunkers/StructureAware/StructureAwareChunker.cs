@@ -9,7 +9,8 @@ namespace FluentChunker.Chunkers.StructureAware
     /// Splits Markdown documents along their explicit structure.
     /// Every heading starts a new section and sections are hard boundaries: a chunk never spans two sections.
     /// Blocks inside a section are packed greedily up to the token budget; atomic blocks (code fences, tables, lists, quotes) are never split while they fit.
-    /// An oversized paragraph descends to whole sentences; an oversized atomic block or single sentence falls back to evenly balanced token windows.
+    /// An oversized paragraph descends to whole sentences, an oversized table to rows, a list to items and a code block to lines.
+    /// Whatever is still oversized falls back to evenly balanced token windows.
     /// Every chunk carries its heading path in <c>Metadata["headingPath"]</c> (empty for content before the first heading).
     /// This strategy applies no overlap: <c>OverlapCount</c> is always 0.
     /// Plain text without Markdown structure degrades gracefully to paragraph packing.
@@ -20,7 +21,7 @@ namespace FluentChunker.Chunkers.StructureAware
         private const string HeadingPathSeparator = " > ";
 
         // The two levels the packer works on inside a section.
-        // Blocks descend to sentences (paragraphs only), sentences have no smaller structure and fall back to token windows.
+        // Blocks descend to sentences (paragraphs) or to their parts, which are blocks again; sentences have no smaller structure and fall back to token windows.
         private enum Tier { Blocks, Sentences }
 
         private readonly ITokenizer _tokenizer = tokenizer;
@@ -101,9 +102,8 @@ namespace FluentChunker.Chunkers.StructureAware
                 yield return BuildChunk(text, units, buffer, sectionMetadata, counter.Next());
         }
 
-        // An oversized atomic unit (heading, fence, table, list, quote) has nothing semantic to descend into, an oversized sentence has no smaller level left.
-        // Both go straight to token windows.
-        // Only an oversized paragraph descends to its sentences.
+        // An oversized table, list or code block descends to its parts, and an oversized paragraph to its sentences.
+        // Everything else (heading, quote, single row, line or sentence) has no smaller level left and goes straight to token windows.
         // See Descend in RecursiveChunker for why a dispatch-only method returns the next level's stream instead of becoming an iterator of its own.
         private IEnumerable<Chunk> Descend(
             string text,
@@ -113,6 +113,9 @@ namespace FluentChunker.Chunkers.StructureAware
             ChunkCounter counter,
             CancellationToken cancellationToken)
         {
+            if (unit.Parts is not null)
+                return PackRun(text, unit.Parts, Tier.Blocks, sectionMetadata, counter, cancellationToken);
+
             if (tier == Tier.Sentences || unit.IsAtomic)
                 return EmitTokenWindows(text, unit.Span, sectionMetadata, counter);
 
