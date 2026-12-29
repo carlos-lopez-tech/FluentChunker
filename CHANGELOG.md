@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Structure-aware chunking no longer crashes on Markdown link definitions, or loses them.** A
+  document containing a definition such as `[docs]: https://example.com` could throw
+  `ArgumentOutOfRangeException`, or silently leave the definition out of its chunks. Every definition
+  now stays in the section where it was written.
+
+  **Re-index Markdown documents that contain link definitions.** Their chunks now include the text
+  that was missing, so chunk text and offsets can differ from 2.1.0. Documents without link
+  definitions, and the other three strategies, are unaffected.
+
+- **Structure-aware chunking no longer drops everything behind a code fence that is never closed.** A
+  document whose last ```` ``` ```` or `~~~` had no closing line, typical of text that was cut off,
+  silently lost all content from that fence to its end. The fence now reaches to the end of the
+  document, as Markdown defines it.
+
+  **Re-index Markdown documents that contain an unclosed code fence.** Documents whose fences are all
+  closed are unaffected.
+
 ## [2.1.0] - 2026-11-21
 
 ### Added

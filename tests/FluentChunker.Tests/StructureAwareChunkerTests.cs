@@ -407,6 +407,63 @@ namespace FluentChunker.Tests
             }
         }
 
+        [TestCase("\n")]
+        [TestCase("\r\n")]
+        public async Task Chunk_LinkDefinitionsUnderLaterHeading_ProducesOneVerbatimChunkPerSection(string newLine)
+        {
+            // Arrange
+            var firstSection = string.Join(newLine, "## Retrieval Notes", "", "The team searched the [archive].");
+            var secondSection = string.Join(newLine, "## Ranking Results", "", "The group compared both [systems].", "",
+                "[archive]: https://example.com/archive", "[systems]: https://example.com/systems");
+            var text = firstSection + newLine + newLine + secondSection + newLine;
+            var chunker = new StructureAwareChunker(_microsoftMLTokenizer, maxTokens: 100);
+
+            // Act
+            var result = await chunker.ChunkAsync(text).ToListAsync();
+
+            // Assert
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Select(c => c.Text), Is.EqualTo(new[] { firstSection, secondSection }));
+                Assert.That(result.Select(c => c.SliceOf(text)), Is.EqualTo(result.Select(c => c.Text)));
+            }
+        }
+
+        // The definition is longer than the text before it, the case that did not throw but silently left the definition out of the output.
+        [Test]
+        public async Task Chunk_LinkDefinitionLongerThanPrecedingText_KeepsTheDefinition()
+        {
+            // Arrange
+            var text = "## Notes\n\nSee the [archive].\n\n[archive]: https://example.com/archive";
+            var chunker = new StructureAwareChunker(_microsoftMLTokenizer, maxTokens: 100);
+
+            // Act
+            var result = await chunker.ChunkAsync(text).ToListAsync();
+
+            // Assert
+            Assert.That(result.Select(c => c.Text), Is.EqualTo(new[] { text }));
+        }
+
+        // Each definition is 38 characters, so a 40-token budget at one token per character fits exactly one.
+        [Test]
+        public async Task Chunk_LinkDefinitionsOverBudget_SplitsBetweenDefinitions()
+        {
+            // Arrange
+            string[] definitions =
+            [
+                "[archive]: https://example.com/archive",
+                "[systems]: https://example.com/systems",
+                "[reports]: https://example.com/reports"
+            ];
+            var chunker = new StructureAwareChunker(new CharTokenizer(), maxTokens: 40);
+
+            // Act
+            var result = await chunker.ChunkAsync(string.Join("\n", definitions)).ToListAsync();
+
+            // Assert
+            Assert.That(result.Select(c => c.Text), Is.EqualTo(definitions));
+        }
+
         // One token per character with an exact round trip, so packing math is predictable and the round-trip guard stays quiet.
         private sealed class CharTokenizer : FluentChunker.Tokenizers.ITokenizer
         {

@@ -26,7 +26,7 @@ namespace FluentChunker.Chunkers.StructureAware
             var headingLevels = new List<int>();
             var blocks = new List<SectionBlock>();
 
-            foreach (var block in document)
+            foreach (var block in BlocksInSourceOrder(document))
             {
                 if (block is HeadingBlock heading)
                 {
@@ -54,6 +54,34 @@ namespace FluentChunker.Chunkers.StructureAware
             return sections;
         }
 
+        // Markdig gathers every link reference definition of the document into one group, placed where the first one stood and with a span that does not match the source.
+        // The definitions inside it do carry correct spans, so each one is returned to where it was written.
+        private static IEnumerable<Block> BlocksInSourceOrder(MarkdownDocument document)
+        {
+            var definitions = new Queue<Block>(document
+                .OfType<LinkReferenceDefinitionGroup>()
+                .SelectMany(group => group)
+                .OrderBy(definition => definition.Span.Start));
+
+            foreach (var block in document)
+            {
+                if (block is LinkReferenceDefinitionGroup)
+                    continue;
+
+                while (definitions.TryPeek(out var definition) && definition.Span.Start < block.Span.Start)
+                    yield return definitions.Dequeue();
+
+                // A definition written inside a quote, list or paragraph is already covered by that block's span.
+                while (definitions.TryPeek(out var nested) && nested.Span.Start <= block.Span.End)
+                    definitions.Dequeue();
+
+                yield return block;
+            }
+
+            while (definitions.TryDequeue(out var trailing))
+                yield return trailing;
+        }
+
         private static void FlushSection(List<Section> sections, List<string> headingTexts,
             List<SectionBlock> blocks)
         {
@@ -73,7 +101,9 @@ namespace FluentChunker.Chunkers.StructureAware
         private static void AddBlock(List<SectionBlock> blocks, string text, Block block, bool isAtomic)
         {
             var start = block.Span.Start;
-            var end = block.Span.End + 1;
+
+            // A fence that is never closed runs to the end of the document, but Markdig ends its span inside the opening line.
+            var end = block is FencedCodeBlock { ClosingFencedCharCount: 0 } ? text.Length : block.Span.End + 1;
 
             if (start < 0 || start >= end)
                 return;

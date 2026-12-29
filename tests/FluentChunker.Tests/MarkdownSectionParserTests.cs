@@ -223,6 +223,27 @@ namespace FluentChunker.Tests
             }
         }
 
+        // Markdown treats everything behind a fence that is never closed as code, even what looks like a heading.
+        [Test]
+        public void Parse_UnclosedFence_RunsToTheEndOfTheDocument()
+        {
+            // Arrange - the closed fence in front of it must still end at its own closing line
+            var text = "```text\nmaxTokens: 128\n```\n\n" +
+                       "The second run added an overlap.\n\n" +
+                       "```text\noverlap: 16\n\n" +
+                       "## Not A Heading\n";
+
+            // Act
+            var result = MarkdownSectionParser.Parse(text);
+
+            // Assert
+            Assert.That(result, Has.Count.EqualTo(1));
+            Assert.That(GetBlockTexts(text, result[0]), Is.EqualTo(new[]
+            {
+                "```text\nmaxTokens: 128\n```", "The second run added an overlap.", "```text\noverlap: 16\n\n## Not A Heading"
+            }));
+        }
+
         [Test]
         public void Parse_PipeTable_IsSingleAtomicBlock()
         {
@@ -323,6 +344,57 @@ namespace FluentChunker.Tests
             Assert.That(result, Has.Count.EqualTo(1));
             Assert.That(result[0].HeadingPath, Is.EqualTo(new[] { "Historian Remarks" }));
         }
+
+        // Markdig gathers every link definition of a document into one block at the place of the first, so this fails unless each one is returned to where it was written.
+        [Test]
+        public void Parse_LinkDefinitionsInTwoSections_StayInTheirOwnSection()
+        {
+            // Arrange
+            var text = "## Retrieval Notes\n\n" +
+                       "The team searched the [archive].\n\n" +
+                       "[archive]: https://example.com/archive\n\n" +
+                       "## Ranking Results\n\n" +
+                       "The group compared both [systems].\n\n" +
+                       "[systems]: https://example.com/systems\n";
+
+            // Act
+            var result = MarkdownSectionParser.Parse(text);
+
+            // Assert
+            Assert.That(result, Has.Count.EqualTo(2));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(GetBlockTexts(text, result[0]), Is.EqualTo(new[]
+                {
+                    "## Retrieval Notes", "The team searched the [archive].", "[archive]: https://example.com/archive"
+                }));
+                Assert.That(GetBlockTexts(text, result[1]), Is.EqualTo(new[]
+                {
+                    "## Ranking Results", "The group compared both [systems].", "[systems]: https://example.com/systems"
+                }));
+            }
+        }
+
+        // The enclosing block already covers the definition's text, so a block of its own would overlap it and emit the text twice.
+        [TestCase("> The historian cited the [archive].\n>\n> [archive]: https://example.com/archive")]
+        [TestCase("- The historian cited the [archive].\n\n  [archive]: https://example.com/archive")]
+        [TestCase("[archive]: https://example.com/archive\nThe historian cited the archive.")]
+        [TestCase("[archive]: https://example.com/archive\nHistorian Remarks\n=================")]
+        public void Parse_LinkDefinitionInsideAnotherBlock_IsNotASeparateBlock(string enclosingBlock)
+        {
+            // Arrange
+            var text = enclosingBlock + "\n\nThe meeting ended at noon.";
+
+            // Act
+            var result = MarkdownSectionParser.Parse(text);
+
+            // Assert
+            Assert.That(result, Has.Count.EqualTo(1));
+            Assert.That(GetBlockTexts(text, result[0]), Is.EqualTo(new[] { enclosingBlock, "The meeting ended at noon." }));
+        }
+
+        private static string[] GetBlockTexts(string source, Section section) =>
+            section.Blocks.Select((_, i) => GetBlockText(source, section, i)).ToArray();
 
         private static string GetBlockText(string source, Section section, int blockIndex)
         {
